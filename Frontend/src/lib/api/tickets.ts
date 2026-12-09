@@ -128,6 +128,8 @@ export const ticketsApi = {
   reopen: (id: string) => api.post<ServiceTicket>(`${BASE}/${id}/reopen/`),
   classify: (id: string, payload: ClassifyTicketPayload) =>
     api.post<ServiceTicket>(`${BASE}/${id}/classify/`, payload),
+  setState: (id: string, payload: ClassifyTicketPayload & ResolveTicketPayload) =>
+    api.post<ServiceTicket>(`${BASE}/${id}/set-state/`, payload),
 
   exportExcel: async (params?: TicketListParams) => {
     const result = await api.getBlob(

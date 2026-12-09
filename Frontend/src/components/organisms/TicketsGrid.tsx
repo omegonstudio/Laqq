@@ -12,6 +12,10 @@ import { fetchTicketStates } from "@/store/ticketsSlice";
 import { RootState } from "@/store";
 import { TicketCard } from "../molecules/CardTicketClient";
 import { TicketDetailModal } from "../molecules/Modals/CardTicketDetailClient";
+import {
+  convertStateTicket,
+  OPERATIONAL_TICKET_STATE_IDS,
+} from "@/utils/quotesConvert";
 
 interface ServiceTicketGridProps {
   tickets: ServiceTicket[];
@@ -142,9 +146,9 @@ export function ServiceTicketGrid({ tickets }: ServiceTicketGridProps) {
             <Select
               options={[
                 { value: "all", label: "Todos los estados" },
-                ...states.map((item) => ({
-                  value: item.id,
-                  label: item.name,
+                ...OPERATIONAL_TICKET_STATE_IDS.map((id) => ({
+                  value: id,
+                  label: convertStateTicket(id),
                 })),
               ]}
               value={stateFilter}
