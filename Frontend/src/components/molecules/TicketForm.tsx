@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import InputField from "../atoms/InputField";
 import Button from "../atoms/Button";
 import { toast } from "@/hooks/use-toast";
@@ -73,6 +73,7 @@ const TicketForm = ({
   const dispatch = useAppDispatch();
   const { list: products } = useAppSelector((state) => state.products);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const submittingRef = useRef(false);
 
   const validateForm = () => {
     const newErrors: { [key: string]: string } = {};
@@ -121,6 +122,8 @@ const TicketForm = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
+
     const validationErrors = validateForm();
 
     if (Object.keys(validationErrors).length > 0) {
@@ -139,17 +142,32 @@ const TicketForm = ({
       },
     };
 
-    try {
-      setIsUploading(true);
+    submittingRef.current = true;
+    setIsUploading(true);
+    let ticketCreated = false;
 
+    try {
       const ticket = await dispatch(createTicket(payload)).unwrap();
+      ticketCreated = true;
 
       if (selectedFile) {
-        await ticketsApi.attachFileMultipart(ticket.ticket.id, {
-          file: selectedFile,
-          role: "customer",
-          detail: "Archivo adjunto desde formulario de soporte",
-        });
+        try {
+          await ticketsApi.attachFileMultipart(ticket.ticket.id, {
+            file: selectedFile,
+            role: "customer",
+            detail: "Archivo adjunto desde formulario de soporte",
+          });
+        } catch {
+          toast({
+            title: "Ticket creado",
+            description:
+              "Tu solicitud fue registrada, pero no se pudo adjuntar el archivo. No reenvíes el formulario.",
+            variant: "destructive",
+          });
+          resetForm();
+          onClose?.();
+          return;
+        }
       }
 
       toast({
@@ -162,10 +180,13 @@ const TicketForm = ({
     } catch (err) {
       toast({
         title: "Error",
-        description: "No se pudo crear el ticket.",
+        description: ticketCreated
+          ? "El ticket se creó, pero hubo un error posterior. No reenvíes el formulario."
+          : "No se pudo crear el ticket.",
         variant: "destructive",
       });
     } finally {
+      submittingRef.current = false;
       setIsUploading(false);
     }
   };

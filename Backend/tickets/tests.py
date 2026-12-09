@@ -758,6 +758,146 @@ class TicketCreateNotificationTestCase(APITestCase):
     EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
     TICKETS_EMAIL='soporte@laqq.com.ar',
     BUSINESS_EMAIL='negocio@example.com',
+    TESTING=True,
+)
+class TicketCreateDedupTestCase(APITestCase):
+    """Soft-dedup: doble/triple POST idéntico no crea tickets ni mails extra."""
+
+    def setUp(self):
+        from django.core import mail
+        from django.core.cache import cache
+
+        mail.outbox.clear()
+        cache.clear()  # evitar 429 por throttle compartido entre tests
+        self.client = APIClient()
+
+        UserType.objects.get_or_create(
+            id='client',
+            defaults={'name': 'Cliente', 'description': 'Usuario cliente'},
+        )
+        UserState.objects.get_or_create(
+            id='active',
+            defaults={'name': 'Activo'},
+        )
+        TicketState.objects.get_or_create(
+            id='received',
+            defaults={'name': 'Recibido', 'color': '#3498db', 'is_final': False},
+        )
+        TicketState.objects.get_or_create(
+            id='open',
+            defaults={'name': 'Abierto', 'color': '#f39c12', 'is_final': False},
+        )
+        TicketPriority.objects.get_or_create(
+            id='medium',
+            defaults={'name': 'Media', 'level': 2, 'color': '#3498db'},
+        )
+        ContactState.objects.get_or_create(
+            id='new',
+            defaults={'name': 'New'},
+        )
+        ContactState.objects.get_or_create(
+            id='active',
+            defaults={'name': 'Active'},
+        )
+
+    def _payload(self, email='dedup@cliente.com', serie='SN-DEDUP-1', description=None):
+        return {
+            'contact': {
+                'email': email,
+                'first_name': 'Ana',
+                'last_name': 'Pérez',
+                'company_name': 'Empresa',
+                'phone': '111',
+            },
+            'ticket': {
+                'description': description
+                or 'Equipo con falla de calibracion reportada por el cliente.',
+                'producto_laqq': False,
+                'marca': 'MarcaX',
+                'modelo': 'ModeloY',
+                'numero_de_serie': serie,
+            },
+        }
+
+    @patch('tickets.serializers.send_ticket_created_email')
+    def test_identical_double_post_reuses_ticket_and_skips_email(self, mock_send):
+        mock_send.return_value = {'business': True, 'customer': True, 'errors': []}
+        payload = self._payload()
+
+        first = self.client.post('/tickets/from-package/', payload, format='json')
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(mock_send.call_count, 1)
+        first_number = first.data['ticket']['ticket_number']
+
+        second = self.client.post('/tickets/from-package/', payload, format='json')
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.data['ticket']['ticket_number'], first_number)
+        self.assertEqual(mock_send.call_count, 1)
+        self.assertEqual(
+            ServiceTicket.objects.filter(
+                contact__email='dedup@cliente.com',
+                numero_de_serie='SN-DEDUP-1',
+            ).count(),
+            1,
+        )
+
+    @patch('tickets.serializers.send_ticket_created_email')
+    def test_different_serial_allows_second_create(self, mock_send):
+        mock_send.return_value = {'business': True, 'customer': True, 'errors': []}
+
+        first = self.client.post(
+            '/tickets/from-package/',
+            self._payload(serie='SN-A'),
+            format='json',
+        )
+        second = self.client.post(
+            '/tickets/from-package/',
+            self._payload(serie='SN-B'),
+            format='json',
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertNotEqual(
+            first.data['ticket']['ticket_number'],
+            second.data['ticket']['ticket_number'],
+        )
+        self.assertEqual(mock_send.call_count, 2)
+
+    @patch('tickets.serializers.send_ticket_created_email')
+    def test_after_dedup_window_allows_new_ticket(self, mock_send):
+        from django.utils import timezone
+        from datetime import timedelta
+
+        mock_send.return_value = {'business': True, 'customer': True, 'errors': []}
+        payload = self._payload(email='window@cliente.com', serie='SN-WINDOW')
+
+        first = self.client.post('/tickets/from-package/', payload, format='json')
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        ticket_id = first.data['ticket']['id']
+        ServiceTicket.objects.filter(pk=ticket_id).update(
+            created_at=timezone.now() - timedelta(seconds=121)
+        )
+
+        second = self.client.post('/tickets/from-package/', payload, format='json')
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertNotEqual(
+            first.data['ticket']['ticket_number'],
+            second.data['ticket']['ticket_number'],
+        )
+        self.assertEqual(mock_send.call_count, 2)
+        self.assertEqual(
+            ServiceTicket.objects.filter(
+                contact__email='window@cliente.com',
+                numero_de_serie='SN-WINDOW',
+            ).count(),
+            2,
+        )
+
+
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    TICKETS_EMAIL='soporte@laqq.com.ar',
+    BUSINESS_EMAIL='negocio@example.com',
     # Signal must run so ContextVar suppression is what blocks Contact emails.
     TESTING=False,
 )
@@ -766,8 +906,7 @@ class TicketContactEmailSuppressTestCase(APITestCase):
     T10/T12: ticket create sends only ticket emails; Contact notifications
     suppressed via ContextVar when Contact is created from from-package.
 
-    ServiceTicket row duplication on a single submit is not demonstrated;
-    no idempotency is implemented here.
+    Soft-dedup de doble submit se cubre en TicketCreateDedupTestCase.
     """
 
     def setUp(self):
