@@ -4,7 +4,7 @@ import {
   convertQuotesTypes,
   formatQuoteAmount,
 } from "./quotesConvert";
-import { getMaxEstimatedDeliveryLabel } from "./estimatedDelivery";
+import { formatDeliveryMinMaxFooter } from "./estimatedDelivery";
 import {
   Document,
   Page,
@@ -397,6 +397,14 @@ const renderVariantLineDetails = (
         </Text>
         <Text>
           <Text style={{ fontFamily: "Helvetica-Bold" }}>
+            Tiempo de entrega:{" "}
+          </Text>
+          {item.estimated_delivery?.trim()
+            ? item.estimated_delivery
+            : "—"}
+        </Text>
+        <Text>
+          <Text style={{ fontFamily: "Helvetica-Bold" }}>
             Precio unitario:{" "}
           </Text>
           {formatQuoteAmount(item.unit_price, currency)}
@@ -423,7 +431,7 @@ const QuotePDF = ({
 }) => {
   const { contact, specs, items } = quote;
   const numberLabel = displayNumber || quote.quote_number;
-  const maxDeliveryLabel = getMaxEstimatedDeliveryLabel(
+  const deliveryFooterLabel = formatDeliveryMinMaxFooter(
     items.map((item) => item.estimated_delivery)
   );
 
@@ -533,10 +541,10 @@ const QuotePDF = ({
           );
         })}
 
-        {maxDeliveryLabel ? (
+        {deliveryFooterLabel ? (
           <View style={s.totalRow}>
             <Text style={{ fontSize: 11, fontFamily: "Helvetica-Bold" }}>
-              Plazo de entrega: {maxDeliveryLabel}
+              {deliveryFooterLabel}
             </Text>
           </View>
         ) : null}
