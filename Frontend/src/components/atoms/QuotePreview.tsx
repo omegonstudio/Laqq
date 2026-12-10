@@ -43,7 +43,7 @@ import {
   formatQuoteAmount,
   QUOTE_CURRENCIES,
 } from "@/utils/quotesConvert";
-import { getMaxEstimatedDeliveryLabel } from "@/utils/estimatedDelivery";
+import { formatDeliveryMinMaxFooter } from "@/utils/estimatedDelivery";
 import { resolveQuoteSpecsForPreview } from "@/utils/quoteConditionsDefaults";
 import { fetchUsers } from "@/store/usersSlice";
 import { toast } from "@/hooks/use-toast";
@@ -242,7 +242,7 @@ const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
   }
 
   const contact = quote.contact;
-  const maxDeliveryLabel = getMaxEstimatedDeliveryLabel(
+  const deliveryFooterLabel = formatDeliveryMinMaxFooter(
     formState.items.map((item) => item.estimated_delivery)
   );
 
@@ -781,6 +781,9 @@ const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
                   </th>
                   <th className="text-center p-2 font-medium">Cant.</th>
                   <th className="text-center p-2 font-medium">
+                    Tiempo de entrega
+                  </th>
+                  <th className="text-center p-2 font-medium">
                     Precio unitario
                   </th>
                   <th className="text-center p-2 font-medium">Subtotal</th>
@@ -802,6 +805,11 @@ const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
                       {item.product.product_code}
                     </td>
                     <td className="p-2 text-center">{item.quantity}</td>
+                    <td className="p-2 text-center">
+                      {item.estimated_delivery?.trim()
+                        ? item.estimated_delivery
+                        : "—"}
+                    </td>
                     <td className="p-2 text-center whitespace-nowrap">
                       {formatQuoteAmount(
                         item.unit_price,
@@ -930,19 +938,6 @@ const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
 
                     <div className="min-w-0">
                       <label className="text-xs">
-                        Precio ({currencySymbol(formState.currency)}):
-                      </label>
-                      <InputField
-                        aria-description="Precio unitario del producto"
-                        type="number"
-                        value={item.unit_price}
-                        min={0}
-                        onChange={(e) => updateItemPrice(index, e.target.value)}
-                      />
-                    </div>
-
-                    <div className="min-w-0">
-                      <label className="text-xs">
                         Tiempo estimado de entrega:
                       </label>
                       <InputField
@@ -952,6 +947,19 @@ const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
                         onChange={(e) =>
                           updateItemEstimatedDelivery(index, e.target.value)
                         }
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <label className="text-xs">
+                        Precio ({currencySymbol(formState.currency)}):
+                      </label>
+                      <InputField
+                        aria-description="Precio unitario del producto"
+                        type="number"
+                        value={item.unit_price}
+                        min={0}
+                        onChange={(e) => updateItemPrice(index, e.target.value)}
                       />
                     </div>
                   </div>
@@ -965,9 +973,9 @@ const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
           Total: {formatQuoteAmount(total, formState.currency)}
         </div>
 
-        {!edit && maxDeliveryLabel ? (
+        {!edit && deliveryFooterLabel ? (
           <p className="text-right text-sm font-medium pt-1">
-            Plazo de entrega: {maxDeliveryLabel}
+            {deliveryFooterLabel}
           </p>
         ) : null}
 
