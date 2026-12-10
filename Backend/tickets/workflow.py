@@ -126,3 +126,58 @@ def classify_ticket(ticket, to_state_id):
     # Sin apply_timestamp_for_transition: classify no inventa fechas
     ticket.save(update_fields=['state', 'updated_at'])
     return ticket
+
+
+# Orden operativo para rellenar timestamps al saltar etapas.
+_OPERATIONAL_ORDER = ('received', 'diagnosed', 'quoted', 'closed')
+
+
+def set_operational_state(ticket, to_state_id, *, resolution_notes=None):
+    """
+    Marca cualquier estado operativo (Recibido/Diagnosticado/Presupuestado/Cerrado).
+
+    - Operativo → operativo: permite saltos; timestamps solo si faltan (adelante).
+      Al retroceder no limpia fechas históricas.
+    - Legacy → operativo: igual que classify (sin inventar fechas).
+    - Mismo estado: no-op.
+    """
+    if to_state_id not in OPERATIONAL_STATES:
+        raise ValidationError({
+            'state': (
+                f'Estado inválido "{to_state_id}". '
+                f'Debe ser uno de: {sorted(OPERATIONAL_STATES)}'
+            )
+        })
+
+    current = ticket.state_id
+
+    if is_legacy(current):
+        ticket.state = _get_state(to_state_id)
+        update_fields = ['state', 'updated_at']
+        if resolution_notes is not None:
+            ticket.resolution_notes = resolution_notes
+            update_fields.append('resolution_notes')
+        ticket.save(update_fields=update_fields)
+        return ticket
+
+    if not is_operational(current):
+        raise ValidationError({
+            'state': f'Estado actual no soportado para set-state: "{current}"',
+        })
+
+    if current == to_state_id:
+        return ticket
+
+    ticket.state = _get_state(to_state_id)
+
+    cur_idx = _OPERATIONAL_ORDER.index(current)
+    to_idx = _OPERATIONAL_ORDER.index(to_state_id)
+    if to_idx > cur_idx:
+        for step in _OPERATIONAL_ORDER[cur_idx + 1 : to_idx + 1]:
+            apply_timestamp_for_transition(ticket, step)
+
+    if resolution_notes is not None:
+        ticket.resolution_notes = resolution_notes
+
+    ticket.save()
+    return ticket

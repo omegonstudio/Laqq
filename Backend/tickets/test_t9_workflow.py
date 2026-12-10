@@ -257,6 +257,79 @@ class T9WorkflowTransitionsTestCase(T9WorkflowBase):
         )
         self.assertEqual(r.status_code, 403)
 
+    @patch('tickets.views.send_ticket_status_change_email')
+    def test_set_state_allows_operational_jumps(self, mock_mail):
+        self.auth(self.st_user)
+        t = self.create_ticket(state_id='received')
+        r = self.client.post(
+            f'/tickets/{t.id}/set-state/',
+            {'state': 'quoted'},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['state'], 'quoted')
+        t.refresh_from_db()
+        self.assertIsNotNone(t.diagnosed_at)
+        self.assertIsNotNone(t.quoted_at)
+        self.assertEqual(mock_mail.call_count, 1)
+
+        # No-op mismo estado
+        r = self.client.post(
+            f'/tickets/{t.id}/set-state/',
+            {'state': 'quoted'},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['state'], 'quoted')
+        self.assertEqual(mock_mail.call_count, 2)
+
+        # Retroceso sin limpiar timestamps
+        diagnosed_at = t.diagnosed_at
+        quoted_at = t.quoted_at
+        r = self.client.post(
+            f'/tickets/{t.id}/set-state/',
+            {'state': 'received'},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['state'], 'received')
+        t.refresh_from_db()
+        self.assertEqual(t.diagnosed_at, diagnosed_at)
+        self.assertEqual(t.quoted_at, quoted_at)
+
+    @patch('tickets.views.send_ticket_status_change_email')
+    def test_set_state_legacy_admin_only(self, _mail):
+        self.auth(self.admin)
+        t = self.create_ticket(state_id='open')
+        r = self.client.post(
+            f'/tickets/{t.id}/set-state/',
+            {'state': 'diagnosed'},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['state'], 'diagnosed')
+        t.refresh_from_db()
+        self.assertIsNone(t.diagnosed_at)
+
+        self.auth(self.st_user)
+        t2 = self.create_ticket(state_id='in_progress')
+        r = self.client.post(
+            f'/tickets/{t2.id}/set-state/',
+            {'state': 'received'},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 403)
+
+    def test_set_state_invalid_target(self):
+        self.auth(self.admin)
+        t = self.create_ticket(state_id='received')
+        r = self.client.post(
+            f'/tickets/{t.id}/set-state/',
+            {'state': 'open'},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 400)
+
     @patch('tickets.views.send_ticket_assigned_email')
     @patch('tickets.views.send_ticket_status_change_email')
     def test_assign_does_not_change_state(self, _status, _assign_mail):

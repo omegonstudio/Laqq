@@ -30,9 +30,16 @@ from .permissions import (
     CanCreateTicketOrStaff,
     TICKET_VIEW_ALL,
     user_can_access_internal_notes,
+    user_can_reopen_or_classify,
 )
 from .filters import ServiceTicketFilter
-from .workflow import transition_ticket, reopen_ticket, classify_ticket
+from .workflow import (
+    transition_ticket,
+    reopen_ticket,
+    classify_ticket,
+    set_operational_state,
+    is_legacy,
+)
 
 from attachments.models import Attachment
 from .emails import (
@@ -357,6 +364,37 @@ class ServiceTicketViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         ticket = classify_ticket(self.get_object(), to_state)
+        return Response(_serialize_ticket(request, ticket))
+
+    @action(
+        detail=True,
+        methods=['post'],
+        url_path='set-state',
+        permission_classes=[IsAuthenticated, CanRunTicketWorkflow],
+    )
+    def set_state(self, request, pk=None):
+        """
+        Select de estado ST: marca Recibido/Diagnosticado/Presupuestado/Cerrado.
+        Legacy solo admin (mismo criterio que classify).
+        """
+        to_state = request.data.get('state')
+        if not to_state:
+            return Response(
+                {'state': 'Campo "state" operativo requerido'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ticket = self.get_object()
+        if is_legacy(ticket.state_id) and not user_can_reopen_or_classify(request.user):
+            return Response(
+                {'detail': 'Solo admin puede clasificar tickets legacy vía set-state'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        ticket = set_operational_state(
+            ticket,
+            to_state,
+            resolution_notes=request.data.get('resolution_notes'),
+        )
+        _send_status_email_safe(ticket)
         return Response(_serialize_ticket(request, ticket))
 
     # -------------------------
