@@ -231,6 +231,17 @@ export const convertStateContact = (state: stateEnum): string => {
   }
 };
 
+/** Estados operativos de ST (filtro UI / Select). Legacy queda fuera del dropdown. */
+export const OPERATIONAL_TICKET_STATE_IDS = [
+  "received",
+  "diagnosed",
+  "quoted",
+  "closed",
+] as const;
+
+export type OperationalTicketStateId =
+  (typeof OPERATIONAL_TICKET_STATE_IDS)[number];
+
 export const convertStateTicket = (state: string | null | undefined): string => {
   switch (state) {
     case "received":

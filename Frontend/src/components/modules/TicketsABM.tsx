@@ -8,7 +8,10 @@ import InputField from "@/components/atoms/InputField";
 import Select from "@/components/atoms/Select";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { RootState } from "@/store";
-import { convertStateTicket } from "@/utils/quotesConvert";
+import {
+  convertStateTicket,
+  OPERATIONAL_TICKET_STATE_IDS,
+} from "@/utils/quotesConvert";
 import { ServiceTicket } from "@/types/api";
 import { EditTicketsService } from "../molecules/Modals/editTicket";
 import { formatDate } from "@/utils/formatDate";
@@ -260,9 +263,9 @@ const TicketsABM = () => {
           <Select
             options={[
               { value: "all", label: "Todos los estados" },
-              ...states.map((item) => ({
-                value: item.id,
-                label: item.name,
+              ...OPERATIONAL_TICKET_STATE_IDS.map((id) => ({
+                value: id,
+                label: convertStateTicket(id),
               })),
             ]}
             value={statusFilter}

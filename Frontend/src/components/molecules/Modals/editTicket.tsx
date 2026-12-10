@@ -293,7 +293,20 @@ export function EditTicketsService({
     }
   };
 
-  const runWorkflow = async (action: "diagnose" | "quote" | "reopen" | "classify") => {
+  type OperationalState = "received" | "diagnosed" | "quoted" | "closed";
+
+  const OPERATIONAL_STATE_OPTIONS: { value: OperationalState; label: string }[] =
+    [
+      { value: "received", label: "Recibido" },
+      { value: "diagnosed", label: "Diagnosticado" },
+      { value: "quoted", label: "Presupuestado" },
+      { value: "closed", label: "Cerrado" },
+    ];
+
+  const runWorkflow = async (
+    action: "diagnose" | "quote" | "reopen" | "classify" | "set-state",
+    setStateTarget?: OperationalState
+  ) => {
     if (!ticket) return;
     setIsLoading(true);
     setErrors({});
@@ -308,6 +321,11 @@ export function EditTicketsService({
         await ticketsApi.reopen(ticket.id);
       } else if (action === "classify") {
         await ticketsApi.classify(ticket.id, { state: classifyTarget });
+      } else if (action === "set-state" && setStateTarget) {
+        await ticketsApi.setState(ticket.id, {
+          state: setStateTarget,
+          resolution_notes: formData.resolution_notes || undefined,
+        });
       }
       if (formData.internal_notes !== (ticket.internal_notes ?? "")) {
         await dispatch(
@@ -342,6 +360,13 @@ export function EditTicketsService({
     "resolved",
   ].includes(currentState);
 
+  const isOperational = OPERATIONAL_STATE_OPTIONS.some(
+    (option) => option.value === currentState
+  );
+
+  const canEditState =
+    canRunTicketActions && (isOperational || (isAdmin && isLegacy));
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
@@ -365,10 +390,47 @@ export function EditTicketsService({
             <RenderText title="Email" value={ticket.contact.email} />
             <RenderText title="Empresa" value={ticket.contact.company_name} />
             <RenderText title="Teléfono" value={ticket.contact.phone} />
-            <RenderText
-              title="Estado"
-              value={convertStateTicket(currentState)}
-            />
+            {canEditState ? (
+              <div className="space-y-2">
+                <Label htmlFor="ticket_state">Estado</Label>
+                <Select
+                  value={isOperational ? currentState : undefined}
+                  onValueChange={(value) => {
+                    const next = value as OperationalState;
+                    if (isLegacy) {
+                      setClassifyTarget(next);
+                      void runWorkflow("set-state", next);
+                      return;
+                    }
+                    if (next === currentState) return;
+                    void runWorkflow("set-state", next);
+                  }}
+                  disabled={isLoading}
+                >
+                  <SelectTrigger id="ticket_state">
+                    <SelectValue
+                      placeholder={
+                        isLegacy
+                          ? `Legacy: ${convertStateTicket(currentState)} → …`
+                          : "Seleccionar estado"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {OPERATIONAL_STATE_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <RenderText
+                title="Estado"
+                value={convertStateTicket(currentState)}
+              />
+            )}
             <RenderText
               title="Descripción"
               value={`${visibleText}`}

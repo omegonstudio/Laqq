@@ -3,11 +3,16 @@
  * Normalización: 1 semana = 7 días; 1 mes = 4 semanas = 28 días.
  *
  * Solo interpreta textos con cantidad + unidad (día/semana/mes).
- * Si algún valor no vacío no se puede interpretar, no se calcula máximo
+ * Si algún valor no vacío no se puede interpretar, no se calcula min/máx
  * (evita mostrar un plazo incorrecto).
  */
 
 type ParsedDelivery = {
+  /** Días del extremo inferior del rango (o del valor único). */
+  minDays: number;
+  /** Días del extremo superior del rango (o del valor único). */
+  maxDays: number;
+  /** Alias de maxDays (compat getMaxEstimatedDeliveryLabel). */
   days: number;
   label: string;
 };
@@ -53,8 +58,31 @@ export const parseEstimatedDelivery = (
   const unitDays = UNIT_TO_DAYS[unitKey];
   if (!unitDays) return null;
 
-  const quantity = Math.max(first, second);
-  return { days: quantity * unitDays, label };
+  const low = Math.min(first, second);
+  const high = Math.max(first, second);
+  const minDays = low * unitDays;
+  const maxDays = high * unitDays;
+  return { minDays, maxDays, days: maxDays, label };
+};
+
+const collectParsed = (
+  values: Array<string | null | undefined>
+): ParsedDelivery[] | null => {
+  const parsed: ParsedDelivery[] = [];
+
+  for (const value of values) {
+    const trimmed = (value ?? "").trim();
+    if (!trimmed) continue;
+
+    const result = parseEstimatedDelivery(trimmed);
+    if (!result) {
+      // Valor libre no comparable → no inventar min/máx.
+      return null;
+    }
+    parsed.push(result);
+  }
+
+  return parsed;
 };
 
 /**
@@ -64,27 +92,56 @@ export const parseEstimatedDelivery = (
 export const getMaxEstimatedDeliveryLabel = (
   values: Array<string | null | undefined>
 ): string | null => {
-  const parsed: ParsedDelivery[] = [];
-
-  for (const value of values) {
-    const trimmed = (value ?? "").trim();
-    if (!trimmed) continue;
-
-    const result = parseEstimatedDelivery(trimmed);
-    if (!result) {
-      // Valor libre no comparable → no inventar un máximo.
-      return null;
-    }
-    parsed.push(result);
-  }
-
-  if (parsed.length === 0) return null;
+  const parsed = collectParsed(values);
+  if (!parsed || parsed.length === 0) return null;
 
   let max = parsed[0];
   for (let i = 1; i < parsed.length; i += 1) {
-    if (parsed[i].days > max.days) {
+    if (parsed[i].maxDays > max.maxDays) {
       max = parsed[i];
     }
   }
   return max.label;
+};
+
+export type MinMaxDeliveryLabels = {
+  min: string;
+  max: string;
+};
+
+/**
+ * Devuelve labels del plazo mínimo y máximo entre ítems interpretables.
+ * - min: label del ítem con menor minDays
+ * - max: label del ítem con mayor maxDays
+ * null si no hay plazos o hay algún valor no interpretable.
+ */
+export const getMinMaxEstimatedDeliveryLabels = (
+  values: Array<string | null | undefined>
+): MinMaxDeliveryLabels | null => {
+  const parsed = collectParsed(values);
+  if (!parsed || parsed.length === 0) return null;
+
+  let min = parsed[0];
+  let max = parsed[0];
+  for (let i = 1; i < parsed.length; i += 1) {
+    if (parsed[i].minDays < min.minDays) {
+      min = parsed[i];
+    }
+    if (parsed[i].maxDays > max.maxDays) {
+      max = parsed[i];
+    }
+  }
+  return { min: min.label, max: max.label };
+};
+
+/** Texto de pie para preview/PDF: mínimo y máximo. */
+export const formatDeliveryMinMaxFooter = (
+  values: Array<string | null | undefined>
+): string | null => {
+  const labels = getMinMaxEstimatedDeliveryLabels(values);
+  if (!labels) return null;
+  if (labels.min === labels.max) {
+    return `Tiempo de entrega: ${labels.min}`;
+  }
+  return `Tiempo de entrega: mínimo ${labels.min} — máximo ${labels.max}`;
 };
