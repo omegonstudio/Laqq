@@ -241,6 +241,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'quote_anon_burst': '3/min',
         'quote_anon_hour': '8/hour',
+        'ticket_anon_burst': '5/min',
+        'ticket_anon_hour': '30/hour',
     },
 }
 

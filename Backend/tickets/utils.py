@@ -3,6 +3,43 @@ Utility functions for ticket management
 """
 import secrets
 import string
+from datetime import timedelta
+
+from django.utils import timezone
+
+# Ventana anti-doble-submit: mismo email + serie + descripción.
+TICKET_CREATE_DEDUP_SECONDS = 120
+
+
+def find_recent_duplicate_ticket(
+    *,
+    contact,
+    numero_de_serie,
+    description,
+    window_seconds=TICKET_CREATE_DEDUP_SECONDS,
+):
+    """
+    Busca un ticket reciente idéntico (mismo contacto, serie y descripción).
+    Usado para colapsar doble/triple submit sin reenviar emails.
+    """
+    from .models import ServiceTicket
+
+    serial = (numero_de_serie or '').strip()
+    desc = (description or '').strip()
+    if not contact or not serial or not desc:
+        return None
+
+    cutoff = timezone.now() - timedelta(seconds=window_seconds)
+    return (
+        ServiceTicket.objects.filter(
+            contact=contact,
+            numero_de_serie=serial,
+            description=desc,
+            created_at__gte=cutoff,
+        )
+        .order_by('-created_at')
+        .first()
+    )
 
 
 def generate_secure_password(length=12):
