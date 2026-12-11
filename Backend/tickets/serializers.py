@@ -3,7 +3,11 @@ from rest_framework.exceptions import PermissionDenied
 from .models import ServiceTicket, TicketState, TicketPriority
 from datetime import datetime
 from django.utils import timezone
-from .utils import generate_secure_password, generate_username_from_contact
+from .utils import (
+    generate_secure_password,
+    generate_username_from_contact,
+    find_recent_duplicate_ticket,
+)
 from .emails import send_ticket_created_email
 from .permissions import (
     user_can_view_ticket_priority,
@@ -170,8 +174,30 @@ class ServiceTicketSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         """
         Crear ticket con número automático, estado inicial received,
-        usuario cliente automático y envío de email con credenciales
+        usuario cliente automático y envío de email con credenciales.
+        Soft-dedup: mismo contacto + serie + descripción en ventana corta
+        reutiliza el ticket existente sin reenviar email.
         """
+        if isinstance(validated_data.get('description'), str):
+            validated_data['description'] = validated_data['description'].strip()
+        if isinstance(validated_data.get('numero_de_serie'), str):
+            validated_data['numero_de_serie'] = validated_data['numero_de_serie'].strip()
+
+        contact = validated_data.get('contact')
+        duplicate = find_recent_duplicate_ticket(
+            contact=contact,
+            numero_de_serie=validated_data.get('numero_de_serie', ''),
+            description=validated_data.get('description', ''),
+        )
+        if duplicate:
+            self._dedup_replay = True
+            logger.info(
+                f"Duplicate ticket create suppressed; reusing {duplicate.ticket_number}"
+            )
+            return duplicate
+
+        self._dedup_replay = False
+
         if not validated_data.get('ticket_number'):
             year = datetime.now().year
             last_ticket = ServiceTicket.objects.filter(
@@ -442,11 +468,31 @@ class TicketPackageSerializer(serializers.Serializer):
             # ni otros campos (evita sobrescribir datos de BackOffice/otros módulos).
             logger.info(f"Contact found with email {email}: {contact.id}")
 
+        description = (ticket_data['description'] or '').strip()
+        numero_de_serie = ticket_data['numero_de_serie']  # ya normalizado en validate_ticket
+
+        duplicate = find_recent_duplicate_ticket(
+            contact=contact,
+            numero_de_serie=numero_de_serie,
+            description=description,
+        )
+        if duplicate:
+            self._dedup_replay = True
+            logger.info(
+                f"Duplicate from-package suppressed; reusing {duplicate.ticket_number}"
+            )
+            return {
+                'contact': contact,
+                'ticket': duplicate,
+            }
+
+        self._dedup_replay = False
+
         # 2. Preparar datos del ticket
         ticket_create_data = {
             'contact': contact,
-            'description': ticket_data['description'],
-            'numero_de_serie': ticket_data['numero_de_serie'],  # ya normalizado en validate_ticket
+            'description': description,
+            'numero_de_serie': numero_de_serie,
             'producto_laqq': ticket_data.get('producto_laqq', True),
             'marca': ticket_data.get('marca', ''),
             'modelo': ticket_data.get('modelo', ''),

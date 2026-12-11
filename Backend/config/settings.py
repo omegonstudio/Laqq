@@ -241,6 +241,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'quote_anon_burst': '3/min',
         'quote_anon_hour': '8/hour',
+        'ticket_anon_burst': '5/min',
+        'ticket_anon_hour': '30/hour',
     },
 }
 
@@ -348,7 +350,9 @@ BUSINESS_EMAIL = config('BUSINESS_EMAIL', default='matias.desimone00@gmail.com')
 QUOTES_EMAIL = config('QUOTES_EMAIL', default=BUSINESS_EMAIL)
 # TICKETS_EMAIL: destinatario de notificaciones de Servicio Técnico (solo tickets).
 # No usar BUSINESS_EMAIL como fallback.
-TICKETS_EMAIL = config('TICKETS_EMAIL', default='soporte@laqq.com.ar')
+# PROVISORIO (test anti-mails-triplicados ST): destino temporal omegon.info@gmail.com;
+# restaurar default 'soporte@laqq.com.ar' al terminar la prueba.
+TICKETS_EMAIL = config('TICKETS_EMAIL', default='omegon.info@gmail.com')
 RESEND_API_KEY = config('RESEND_API_KEY', default='')
 BUSINESS_NAME = config('BUSINESS_NAME', default='La Química Quirúrgica') 
 BUSINESS_PHONE = config('BUSINESS_PHONE', default='')
