@@ -40,7 +40,6 @@ from .workflow import (
     set_operational_state,
     is_legacy,
 )
-from .throttles import TicketAnonBurstThrottle, TicketAnonHourThrottle
 
 from attachments.models import Attachment
 from .emails import (
@@ -458,20 +457,9 @@ class ServiceTicketViewSet(viewsets.ModelViewSet):
     # Public ticket creation
     # -------------------------
 
-    @action(
-        detail=False,
-        methods=['post'],
-        url_path='from-package',
-        permission_classes=[AllowAny],
-        throttle_classes=[TicketAnonBurstThrottle, TicketAnonHourThrottle],
-    )
+    @action(detail=False, methods=['post'], url_path='from-package', permission_classes=[AllowAny])
     def create_from_package(self, request):
         serializer = TicketPackageSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         result = serializer.save()
-        response_status = (
-            status.HTTP_200_OK
-            if getattr(serializer, '_dedup_replay', False)
-            else status.HTTP_201_CREATED
-        )
-        return Response(serializer.to_representation(result), status=response_status)
+        return Response(serializer.to_representation(result), status=status.HTTP_201_CREATED)
