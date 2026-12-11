@@ -511,8 +511,10 @@ class TicketCreateNotificationTestCase(APITestCase):
 
     def setUp(self):
         from django.core import mail
+        from django.core.cache import cache
 
         mail.outbox.clear()
+        cache.clear()  # evitar 429 por throttle compartido entre tests
         self.client = APIClient()
 
         self.client_type, _ = UserType.objects.get_or_create(
@@ -911,8 +913,10 @@ class TicketContactEmailSuppressTestCase(APITestCase):
 
     def setUp(self):
         from django.core import mail
+        from django.core.cache import cache
 
         mail.outbox.clear()
+        cache.clear()  # evitar 429 por throttle compartido entre tests
         self.client = APIClient()
 
         self.client_type, _ = UserType.objects.get_or_create(
@@ -1103,8 +1107,10 @@ class TicketPriorityInternalTestCase(APITestCase):
 
     def setUp(self):
         from django.core import mail
+        from django.core.cache import cache
 
         mail.outbox.clear()
+        cache.clear()  # evitar 429 por throttle compartido entre tests
         self.client = APIClient()
 
         self.admin_type, _ = UserType.objects.get_or_create(
@@ -1896,8 +1902,10 @@ class TicketCompanyNameOptionalTestCase(APITestCase):
 
     def setUp(self):
         from django.core import mail
+        from django.core.cache import cache
 
         mail.outbox.clear()
+        cache.clear()  # evitar 429 por throttle compartido entre tests
         self.client = APIClient()
         self.client_type, _ = UserType.objects.get_or_create(
             id='client',
@@ -2063,6 +2071,9 @@ class TicketSerialNumberRequiredTestCase(APITestCase):
     """Ticket 9E: número de serie obligatorio en creación; históricos intactos."""
 
     def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()  # evitar 429 por throttle compartido entre tests
         self.client = APIClient()
         self.admin_type, _ = UserType.objects.get_or_create(
             id='admin',
