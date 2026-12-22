@@ -43,6 +43,33 @@ class ContactAPITestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Contact.objects.count(), 2)
 
+    def test_create_contact_same_phone_different_email(self):
+        existing = Contact.objects.get()
+        response = self.client.post('/contacts/list/', {
+            'company_name': 'Otra Empresa',
+            'first_name': 'Ana',
+            'last_name': 'Lopez',
+            'email': 'ana@otraempresa.com',
+            'phone': existing.phone,
+            'state': existing.state_id,
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertNotEqual(response.data['id'], str(existing.id))
+        self.assertEqual(response.data['email'], 'ana@otraempresa.com')
+
+    def test_create_contact_same_email_returns_existing(self):
+        existing = Contact.objects.get()
+        response = self.client.post('/contacts/list/', {
+            'company_name': 'Otra Empresa',
+            'first_name': 'Ana',
+            'last_name': 'Lopez',
+            'email': existing.email.upper(),
+            'phone': '+5411999988',
+            'state': existing.state_id,
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data['id'], str(existing.id))
+
     def test_validate_invalid_email(self):
         """Validar que el email tenga formato correcto"""
         data = {

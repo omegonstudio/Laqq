@@ -61,10 +61,7 @@ const TicketsABM = () => {
     data: users,
     isLoading,
     error,
-  } = useUserAdmins({
-    page: 1,
-    page_size: 100,
-  });
+  } = useUserAdmins();
   //const { list: users } = useAppSelector((state: RootState) => state.users);
 
   const dispatch = useAppDispatch();

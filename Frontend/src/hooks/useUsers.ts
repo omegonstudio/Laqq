@@ -24,18 +24,41 @@ export const useUsersList = (params?: UserListParams) =>
     placeholderData: (prev) => prev,
   });
 
-export const useUserAdmins = (params?: UserListParams) =>
+/**
+ * Trae TODOS los usuarios internos (excluye "client"). El filtro se hace acá,
+ * después de paginar, así que hay que recorrer todas las páginas: con una sola,
+ * los clientes ocupan lugares y quedan usuarios internos afuera.
+ */
+export const useUserAdmins = (
+  params?: Omit<UserListParams, "page" | "page_size">
+) =>
   useQuery<PaginatedResponse<UserData>, NormalizedApiError>({
-    queryKey: usersListKey(params),
+    queryKey: [...usersListKey(params), "admins"],
     queryFn: async () => {
-      const response = await usersApi.list(params);
-      const filteredResults = response.results.filter((user) => {
-        return !user.user_type || user.user_type.id !== "client";
-      });
+      const fetchPage = (page: number) =>
+        usersApi.list({
+          ordering: "username", // único: orden estable entre páginas
+          ...params,
+          page,
+          page_size: 100, // máximo que acepta la API
+        });
+
+      const first = await fetchPage(1);
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(first.total_pages - 1, 0) }, (_, i) =>
+          fetchPage(i + 2)
+        )
+      );
+      const results = [first, ...rest]
+        .flatMap((response) => response.results)
+        .filter((user) => user.user_type?.id !== "client");
+
       return {
-        ...response,
-        results: filteredResults,
-        count: filteredResults.length, // Opcional: actualizar el contador
+        ...first,
+        results,
+        count: results.length,
+        next: null,
+        total_pages: 1,
       };
     },
     placeholderData: (prev) => prev,

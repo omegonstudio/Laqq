@@ -700,6 +700,39 @@ class QuoteEmailNotificationTestCase(APITestCase):
             self.assertIn('Test Brand', content)
             self.assertIn('Se recibió una solicitud de cotización', content)
 
+    def _post_package(self, email):
+        return self.client.post('/quotes/list/from-package/', {
+            'contact': {
+                'email': email,
+                'first_name': 'Ana',
+                'last_name': 'Lopez',
+                'company_name': 'Lab Sur',
+                'phone': self.contact.phone,
+            },
+            'quote': {'quote_type': self.quote_type.id},
+            'items': [{'product': str(self.product1.id), 'quantity': 1}],
+        }, format='json')
+
+    def test_same_phone_different_email_creates_new_contact(self):
+        """Compartir teléfono no asocia la cotización a otro contacto."""
+        mail.outbox = []
+        response = self._post_package('ana@labsur.com')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+        quote = Quote.objects.get()
+        self.assertNotEqual(quote.contact_id, self.contact.id)
+        self.assertEqual(quote.contact.email, 'ana@labsur.com')
+        self.assertEqual(quote.contact.first_name, 'Ana')
+        recipients = [to for message in mail.outbox for to in message.to]
+        self.assertIn('ana@labsur.com', recipients)
+        self.assertNotIn(self.contact.email, recipients)
+
+    def test_same_email_reuses_contact_ignoring_case(self):
+        response = self._post_package(self.contact.email.upper())
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(Quote.objects.get().contact_id, self.contact.id)
+        self.assertEqual(Contact.objects.count(), 1)
+
     def test_plain_contact_email_stays_unchanged(self):
         """Un alta de contacto que no viene de una cotización conserva el aviso genérico."""
         from contacts.emails import send_contact_to_business

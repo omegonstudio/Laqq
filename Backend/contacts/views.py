@@ -26,12 +26,9 @@ class ContactViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         email = request.data.get('email', '').strip()
-        phone = request.data.get('phone', '').strip()
         existing = None
         if email:
             existing = Contact.objects.filter(email__iexact=email).first()
-        if not existing and phone:
-            existing = Contact.objects.filter(phone=phone).first()
         if existing:
             serializer = self.get_serializer(existing)
             return Response(serializer.data, status=status.HTTP_200_OK)
