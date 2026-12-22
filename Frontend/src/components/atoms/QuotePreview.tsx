@@ -48,6 +48,7 @@ import { resolveQuoteSpecsForPreview } from "@/utils/quoteConditionsDefaults";
 import { fetchUsers } from "@/store/usersSlice";
 import { toast } from "@/hooks/use-toast";
 import { ProductSearchCombobox } from "../molecules/ProductSearch";
+import { UserSearchCombobox } from "../molecules/UserSearch";
 import { Product, Variants } from "@/types/types";
 import InputField from "./InputField";
 import { fetchAllProducts } from "@/store/productSlice";
@@ -116,10 +117,7 @@ const quoteItemsChanged = (
 
 const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
   const dispatch = useAppDispatch();
-  const { data: users, error } = useUserAdmins({
-    page: 1,
-    page_size: 50,
-  });
+  const { data: users, error } = useUserAdmins();
   const canManageQuotes = useCanManageQuotes();
   const { list: products, loading: loadingProducts } = useAppSelector(
     (state) => state.products
@@ -700,29 +698,14 @@ const QuotePreviewDialog = ({ open, onOpenChange, quoteId }: Props) => {
             <label>Usuario asignado</label>
             {edit ? (
               <>
-                <Select
-                  value={formState?.user?.id ?? ""}
-                  onValueChange={(userId) => {
-                    const selectedUser = users?.results?.find(
-                      (u) => u.id === userId
-                    );
-                    if (!selectedUser) return;
-                    setFormState((prev) =>
-                      prev ? { ...prev, user: selectedUser } : null
-                    );
+                <UserSearchCombobox
+                  users={users?.results ?? []}
+                  selectedUser={formState.user ?? null}
+                  onSelect={(user) => {
+                    setFormState((prev) => (prev ? { ...prev, user } : null));
+                    setUserError(false);
                   }}
-                >
-                  <SelectTrigger className="h-9">
-                    <SelectValue placeholder="Seleccionar usuario" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {users?.results?.map((user) => (
-                      <SelectItem key={user.id} value={user.id}>
-                        {user.first_name} {user.last_name} ({user.email})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                />
                 {userError && (
                   <p className="text-muted-foreground text-red-500">
                     El usuario es obligatorio

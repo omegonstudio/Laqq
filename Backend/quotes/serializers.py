@@ -570,16 +570,14 @@ class QuotePackageSerializer(serializers.Serializer):
         quote_data = validated_data['quote']
         items_data = validated_data.get('items', [])
 
-        # 1. Buscar o crear contacto por email o teléfono
+        # 1. Buscar o crear contacto solo por email. El teléfono no identifica:
+        # puede ser compartido y la cotización le llegaría a otra persona.
         email = contact_data['email']
-        phone = contact_data.get('phone', '').strip()
         contact = Contact.objects.filter(email__iexact=email).first()
-        if not contact and phone:
-            contact = Contact.objects.filter(phone=phone).first()
 
         contact_created = False
         if contact:
-            logger.info(f"Contact found with email/phone {email}/{phone}: {contact.id}")
+            logger.info(f"Contact found with email {email}: {contact.id}")
         else:
             default_state = ContactState.objects.filter(id='new').first()
             if not default_state:
